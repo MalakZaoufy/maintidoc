@@ -1,0 +1,26 @@
+# Environnement virtuel Python
+.venv/
+venv/
+
+# Secrets et variables locales (on garde .env.example sur GitHub)
+.env
+
+# Caches Python & packaging
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Données Qdrant (volumineuses et locales)
+qdrant_storage/
+qdrant_local/
+
+# Fichiers générés par le pipeline (reproductibles via les scripts)
+data/processed/*.jsonl
+data/processed/figures/
+
+# Éditeur / OS
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,20 @@
+{
+    "tech_01": {
+        "user_id": "tech_01",
+        "display_name": "Technicien Maintenance",
+        "role": "technician",
+        "description": "Accès aux documents internes et publics autorisés"
+    },
+    "sup_01": {
+        "user_id": "sup_01",
+        "display_name": "Superviseur Technique",
+        "role": "supervisor",
+        "description": "Accès complet (interne + restreint)"
+    },
+    "guest_01": {
+        "user_id": "guest_01",
+        "display_name": "Invité (Accès restreint)",
+        "role": "guest",
+        "description": "Accès uniquement aux documents publics (bloqué sur DOC-001)"
+    }
+}
