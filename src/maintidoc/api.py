@@ -12,6 +12,7 @@ from maintidoc.schemas import (
     UserProfile,
 )
 from maintidoc.vectorstore import get_qdrant_client
+from maintidoc.agent_rag import answer_question_agentic
 
 app = FastAPI(
     title="MAINTiDOC API — Étape 1",
@@ -77,6 +78,13 @@ def ask(
     payload: AskRequest,
     user: UserProfile = Depends(get_current_user),
 ) -> AskResponse:
+    if payload.use_agent:
+        return answer_question_agentic(
+            question=payload.question,
+            user=user,
+            top_k=payload.top_k,
+            include_deprecated=payload.include_deprecated,
+        )
     return answer_question(
         question=payload.question,
         user=user,

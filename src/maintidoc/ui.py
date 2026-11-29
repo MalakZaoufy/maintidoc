@@ -30,15 +30,18 @@ with st.sidebar:
 
     st.divider()
     top_k = st.slider("Nombre de passages (top-k)", min_value=1, max_value=8, value=5)
-
+    use_agent = st.toggle("🤖 Mode Agentique (LangChain Tools)", value=True)
     st.divider()
     st.header("🩺 État du système")
-    health = httpx.get(f"{API_URL}/health", timeout=5.0).json()
-    st.write(
-        f"- Qdrant : {'🟢 OK' if health['qdrant_ok'] else '🔴 KO'} "
-        f"({health['indexed_chunks']} chunks | {health.get('indexed_figures', 0)} figures CLIP)"
-    )
-    st.write(f"- Ollama : {'🟢 OK' if health['ollama_ok'] else '🔴 KO'} (`{health['llm_model']}`)")
+    try:
+        health = httpx.get(f"{API_URL}/health", timeout=15.0).json()
+        st.write(
+            f"- Qdrant : {'🟢 OK' if health['qdrant_ok'] else '🔴 KO'} "
+            f"({health['indexed_chunks']} chunks | {health.get('indexed_figures', 0)} figures CLIP)"
+        )
+        st.write(f"- Ollama : {'🟢 OK' if health['ollama_ok'] else '🔴 KO'} (`{health['llm_model']}`)")
+    except Exception:
+        st.warning("⏳ Vérification `/health` lente ou en attente (API occupée).")
 
 # --- Onglets ---
 tab_chat, tab_docs = st.tabs(["💬 Questions / Réponses", "📂 Documents accessibles"])
@@ -60,6 +63,8 @@ with tab_chat:
     for msg in st.session_state.get("messages", []):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
+            if msg.get("tools_used"):
+                st.caption(f"🤖 Outils appelés par l'agent : `{', '.join(msg['tools_used'])}`")
             if msg.get("figures"):
                 with st.expander(f"🖼️ Figures pertinentes retrouvées via CLIP ({len(msg['figures'])})"):
                     for fig in msg["figures"]:
@@ -87,8 +92,8 @@ with tab_chat:
                 resp = httpx.post(
                     f"{API_URL}/api/v1/ask",
                     headers={"X-User-Id": current_user["user_id"]},
-                    json={"question": question, "top_k": top_k},
-                    timeout=120.0,
+                    json={"question": question, "top_k": top_k, "use_agent": use_agent},
+                    timeout=240.0,
                 )
                 data = resp.json()
 
@@ -103,6 +108,8 @@ with tab_chat:
                 f"⏱️ Retrieval : {lat['retrieval_ms']} ms | "
                 f"Génération : {lat['generation_ms']} ms | Total : {lat['total_ms']} ms"
             )
+            if data.get("tools_used"):
+                st.caption(f"🤖 Outils appelés par l'agent : `{', '.join(data['tools_used'])}`")
 
             if data.get("figures"):
                 with st.expander(f"🖼️ Figures pertinentes retrouvées via CLIP ({len(data['figures'])})", expanded=True):
@@ -128,5 +135,6 @@ with tab_chat:
                     "content": data["answer"],
                     "citations": data["citations"],
                     "figures": data.get("figures", []),
+                    "tools_used": data.get("tools_used", []),
                 }
             )

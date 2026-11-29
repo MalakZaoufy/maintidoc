@@ -4,7 +4,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 
 from maintidoc.config import settings
-from maintidoc.images_clip import search_figures
+from maintidoc.images_clip import filter_figures_by_answer, search_figures
 from maintidoc.rbac import build_qdrant_filter
 from maintidoc.schemas import AskResponse, Citation, FigureCitation, LatencyInfo, UserProfile
 from maintidoc.vectorstore import get_embedder, get_qdrant_client
@@ -80,7 +80,7 @@ def answer_question(
     )
 
     # 1b. Recherche texte -> figures (CLIP multilingue) filtrée par RBAC dans Qdrant
-    raw_figures = search_figures(query=question, user=user, top_k=2) if citations else []
+    raw_figures = search_figures(query=question, user=user, top_k=3) if citations else []
     figures = [FigureCitation(**f) for f in raw_figures]
     t_ret = time.perf_counter()
 
@@ -123,12 +123,15 @@ def answer_question(
     )
     t_gen = time.perf_counter()
 
+    answer_clean = answer_text.strip()
+    aligned_figures = filter_figures_by_answer(answer_clean, figures)
+
     return AskResponse(
         question=question,
-        answer=answer_text.strip(),
+        answer=answer_clean,
         grounded=True,
         citations=citations,
-        figures=figures,
+        figures=aligned_figures,
         user_id=user.user_id,
         user_role=user.role,
         latency_ms=LatencyInfo(

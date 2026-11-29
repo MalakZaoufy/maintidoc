@@ -178,10 +178,10 @@ def index_figures() -> dict:
 def search_figures(
     query: str,
     user: UserProfile,
-    top_k: int = 2,
+    top_k: int = 1,
     score_threshold: float = 0.20,
 ) -> list[dict]:
-    """Recherche texte (FR/EN) -> images dans Qdrant via CLIP multilingue + filtre RBAC."""
+    """Recherche texte (FR/EN) -> images dans Qdrant via CLIP multilingue + boost légende + filtre RBAC."""
     text_model = get_clip_text_model()
     query_vec = text_model.encode(query, normalize_embeddings=True).tolist()
 
@@ -194,20 +194,67 @@ def search_figures(
         collection_name=settings.qdrant_image_collection,
         query=query_vec,
         query_filter=build_qdrant_filter(user),
-        limit=top_k,
+        limit=max(top_k, 5),
         score_threshold=score_threshold,
     )
-    return [
-        {
-            "doc_id": pt.payload.get("doc_id"),
-            "title": pt.payload.get("title"),
-            "page": pt.payload.get("page"),
-            "caption": pt.payload.get("caption"),
-            "image_path": pt.payload.get("image_path"),
-            "score": round(float(pt.score), 4),
-        }
-        for pt in resp.points
-    ]
+
+    q_lower = query.lower()
+    q_words = {w for w in re.findall(r"[a-zA-Z0-9éèêàùç_-]{4,}", q_lower)}
+    explicit_fig = re.search(r"fig(?:ure)?\.?\s*(\d+)", q_lower)
+
+    results = []
+    for pt in resp.points:
+        payload = pt.payload or {}
+        caption = payload.get("caption", "")
+        cap_lower = caption.lower()
+        score = float(pt.score)
+
+        # Léger boost si la légende correspond aux mots-clés ou au numéro de figure demandé
+        cap_words = {w for w in re.findall(r"[a-zA-Z0-9éèêàùç_-]{4,}", cap_lower)}
+        overlap = len(q_words & cap_words)
+        score += 0.03 * min(overlap, 3)
+        if explicit_fig and f"figure {explicit_fig.group(1)}" in cap_lower:
+            score += 0.15
+
+        results.append(
+            {
+                "doc_id": payload.get("doc_id"),
+                "title": payload.get("title"),
+                "page": payload.get("page"),
+                "caption": caption,
+                "image_path": payload.get("image_path"),
+                "score": round(score, 4),
+            }
+        )
+
+    results.sort(key=lambda r: r["score"], reverse=True)
+    return results[:top_k]
+
+
+def filter_figures_by_answer(answer: str, figures: list) -> list:
+    """Ne garde que les figures réellement liées à la réponse générée par le LLM."""
+    if not figures:
+        return []
+
+    # 1) Si la réponse cite explicitement "Figure X" / "Fig. X", on garde exactement ces figures
+    mentioned_nums = set(re.findall(r"fig(?:ure)?\.?\s*(\d+)", answer, re.IGNORECASE))
+    if mentioned_nums:
+        matched = [
+            f for f in figures
+            if any(re.search(rf"\bfigure\s+{n}\b", f.caption, re.IGNORECASE) for n in mentioned_nums)
+        ]
+        if matched:
+            return matched
+
+    # 2) Sinon, si la réponse cite une page précise ("page 3" / "p.3"), on garde les figures de cette page
+    mentioned_pages = {int(p) for p in re.findall(r"(?:page|p\.)\s*(\d+)", answer, re.IGNORECASE)}
+    if mentioned_pages:
+        matched_by_page = [f for f in figures if f.page in mentioned_pages]
+        if matched_by_page:
+            return matched_by_page
+
+    # 3) Par défaut, on ne garde que la figure la plus pertinente (#1)
+    return figures[:1]
 
 
 if __name__ == "__main__":

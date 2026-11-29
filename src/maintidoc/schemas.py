@@ -24,7 +24,7 @@ class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, description="Question technique de l'utilisateur")
     top_k: int = Field(default=5, ge=1, le=10)
     include_deprecated: bool = False
-
+    use_agent: bool = True
 
 class Citation(BaseModel):
     doc_id: str
@@ -57,6 +57,7 @@ class AskResponse(BaseModel):
     grounded: bool
     citations: list[Citation]
     figures: list[FigureCitation] = []
+    tools_used: list[str] = []
     user_id: str
     user_role: str
     latency_ms: LatencyInfo
